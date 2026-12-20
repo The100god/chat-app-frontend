@@ -105,15 +105,25 @@ export default function AnimatedEmojiBackground({
     : null;
   const resolvedColor = customTextColor || "var(--foreground)";
   const speedFactor = config?.animated_bg?.floatingSpeed ? (1 / config.animated_bg.floatingSpeed) : 1;
+  const activeThemeKey =
+    (typeof document !== "undefined" && document.documentElement.getAttribute("data-theme")) || "dark";
+  const themeOpacity =
+    (config?.animated_bg?.themeOpacity as Record<string, number> | undefined)?.[activeThemeKey];
+  const densityLimit = config?.animated_bg?.particleDensity;
+  const renderedPresets =
+    typeof densityLimit === "number" && densityLimit > 0
+      ? PRESET_EMOJIS.slice(0, densityLimit)
+      : PRESET_EMOJIS;
 
   return (
     <div
       className={`${
         isAbsolute ? "absolute" : "fixed"
       } inset-0 overflow-hidden pointer-events-none z-0 select-none ${className}`}
+      style={typeof themeOpacity === "number" ? { opacity: Math.min(1, Math.max(0.05, themeOpacity * 2.5)) } : undefined}
       aria-hidden="true"
     >
-      {PRESET_EMOJIS.map((e, index) => {
+      {renderedPresets.map((e, index) => {
         let displayText = e.emoji;
         if (customTokens.length > 0) {
           displayText = customTokens[index % customTokens.length];

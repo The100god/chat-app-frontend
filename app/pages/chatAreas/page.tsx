@@ -8,6 +8,7 @@ import {
   messageAtom,
   selectedFriendAtom,
   selectedGroupAtom,
+  userAtom,
   userIdAtom,
   disappearDurationAtom,
   responsiveDeviceAtom,
@@ -130,6 +131,7 @@ export default function ChatArea() {
   //   ? localStorage.getItem("userId")
   //   : null;
   const [userId] = useAtom(userIdAtom);
+  const [user] = useAtom(userAtom);
   const socket = connectSocket(userId);
   // const hasMounted = useRef(false);
   const shouldScroll = useRef(true);
@@ -151,7 +153,8 @@ export default function ChatArea() {
   const [chatId, setChatId] = useState<string | null>(null);
   const [isTyping, setIsTyping] = useState(false);
   const [typingFriend, setTypingFriend] = useState<string | null>(null);
-  let typingTimeout: NodeJS.Timeout;
+  const [groupTypingUsers, setGroupTypingUsers] = useState<Record<string, string>>({});
+  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [mediaFiles, setMediaFiles] = useState<File[]>([]);
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [previewVisible, setPreviewVisible] = useState(false);
@@ -228,7 +231,7 @@ export default function ChatArea() {
       setHasAutoScrolled(false); // allow auto-scroll for new friend
       try {
         if (selectedFriend) {
-          const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/chat`, {
+          const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/chat`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify([userId, selectedFriend?.friendId]),
@@ -254,7 +257,7 @@ export default function ChatArea() {
           }
 
           const messagesRes = await fetch(
-            `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/message/${data._id}?userId=${userId}`
+            `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/message/${data._id}?userId=${userId}`
           );
           const messagesData = await messagesRes.json();
           if (Array.isArray(messagesData)) {
@@ -268,7 +271,7 @@ export default function ChatArea() {
 
           // Mark messages as read in DB
           if (selectedFriend?.friendId) {
-            fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/message/mark-read`, {
+            fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/message/mark-read`, {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -279,7 +282,7 @@ export default function ChatArea() {
           }
         } else if (selectedGroup) {
           const res = await fetch(
-            `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/groups/group-message/${selectedGroup._id}?userId=${userId}`
+            `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/groups/group-message/${selectedGroup._id}?userId=${userId}`
           );
           const messagesData = await res.json();
           setChatId(selectedGroup._id);
@@ -475,13 +478,25 @@ export default function ChatArea() {
         receiverId: selectedFriend.friendId,
         userId: userId,
       });
+    } else if (socket && selectedGroup && !isTyping) {
+      setIsTyping(true);
+      socket.emit("groupTyping", {
+        groupId: selectedGroup._id,
+        userId: userId,
+        senderName: user?.name || user?.username || "Someone",
+      });
     }
 
-    clearTimeout(typingTimeout);
-    typingTimeout = setTimeout(() => {
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    typingTimeoutRef.current = setTimeout(() => {
       if (socket && selectedFriend) {
         socket.emit("stopTyping", {
           receiverId: selectedFriend.friendId,
+          userId: userId,
+        });
+      } else if (socket && selectedGroup) {
+        socket.emit("groupStopTyping", {
+          groupId: selectedGroup._id,
           userId: userId,
         });
       }
@@ -560,8 +575,8 @@ export default function ChatArea() {
 
       // console.log("selectedGroup._id", selectedGroup?._id);
       const endpoint = selectedGroup
-        ? `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/groups/send-group-message`
-        : `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/message`;
+        ? `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/groups/send-group-message`
+        : `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/message`;
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -638,7 +653,7 @@ export default function ChatArea() {
       onConfirm: async () => {
         try {
           const res = await fetch(
-            `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/message/clear-chat`,
+            `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/message/clear-chat`,
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -673,7 +688,7 @@ export default function ChatArea() {
       onConfirm: async () => {
         try {
           const res = await fetch(
-            `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/friends/remove-friend`,
+            `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/friends/remove-friend`,
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -709,7 +724,7 @@ export default function ChatArea() {
       onConfirm: async () => {
         try {
           const res = await fetch(
-            `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/message/delete-message`,
+            `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/message/delete-message`,
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -997,15 +1012,18 @@ export default function ChatArea() {
   }, [messages, userId, setHasAutoScrolled]);
 
   useEffect(() => {
+    setTypingFriend(null);
     if (!socket || !selectedFriend) return;
 
-    const handleTyping = (senderId: string) => {
+    const handleTyping = (data: string | { userId?: string; senderId?: string }) => {
+      const senderId = typeof data === "string" ? data : data?.senderId || data?.userId;
       if (senderId === selectedFriend.friendId) {
-        setTypingFriend(senderId);
+        setTypingFriend(selectedFriend.name || selectedFriend.username || "Friend");
       }
     };
 
-    const handleStopTyping = (senderId: string) => {
+    const handleStopTyping = (data: string | { userId?: string; senderId?: string }) => {
+      const senderId = typeof data === "string" ? data : data?.senderId || data?.userId;
       if (senderId === selectedFriend.friendId) {
         setTypingFriend(null);
       }
@@ -1019,6 +1037,41 @@ export default function ChatArea() {
       socket.off("stopTyping", handleStopTyping);
     };
   }, [socket, selectedFriend, setTypingFriend]);
+
+  useEffect(() => {
+    setGroupTypingUsers({});
+    if (!socket || !selectedGroup) return;
+
+    const handleGroupTyping = (data: { groupId?: string; userId?: string; senderName?: string | null }) => {
+      if (!data?.groupId || data.groupId !== selectedGroup._id || !data.userId || data.userId === userId) return;
+      const member = (selectedGroup.groupMember || []).find((m: string | { _id?: string; name?: string; username?: string }) =>
+        typeof m === "object" ? m._id === data.userId : m === data.userId
+      );
+      const displayName =
+        data.senderName ||
+        (typeof member === "object" ? member.name || member.username : null) ||
+        "Someone";
+      setGroupTypingUsers((prev) => ({ ...prev, [data.userId!]: displayName }));
+    };
+
+    const handleGroupStopTyping = (data: { groupId?: string; userId?: string }) => {
+      if (!data?.groupId || data.groupId !== selectedGroup._id || !data.userId) return;
+      setGroupTypingUsers((prev) => {
+        if (!prev[data.userId!]) return prev;
+        const next = { ...prev };
+        delete next[data.userId!];
+        return next;
+      });
+    };
+
+    socket.on("groupTyping", handleGroupTyping);
+    socket.on("groupStopTyping", handleGroupStopTyping);
+
+    return () => {
+      socket.off("groupTyping", handleGroupTyping);
+      socket.off("groupStopTyping", handleGroupStopTyping);
+    };
+  }, [socket, selectedGroup, userId]);
 
   useEffect(() => {
     if (
@@ -1623,6 +1676,12 @@ export default function ChatArea() {
             {typingFriend && (
               <div className="text-xs italic text-[var(--accent)] font-semibold bg-[var(--card)] px-3 py-1.5 rounded-full w-fit shadow-xs">
                 {typingFriend} is Chugli...
+              </div>
+            )}
+            {selectedGroup && Object.keys(groupTypingUsers).length > 0 && (
+              <div className="text-xs italic text-[var(--accent)] font-semibold bg-[var(--card)] px-3 py-1.5 rounded-full w-fit shadow-xs">
+                {Object.values(groupTypingUsers).join(", ")}{" "}
+                {Object.keys(groupTypingUsers).length === 1 ? "is" : "are"} Chugli...
               </div>
             )}
             <div ref={bottomRef} />

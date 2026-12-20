@@ -169,7 +169,7 @@ export default function UnreadBadgeManager() {
     // Fetch initial groups with unread counts
     const fetchGroups = async () => {
       try {
-        const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+        const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001";
         const res = await apiFetch(`${apiBase}/api/groups/${userId}`);
         if (res.ok) {
           const data = await res.json();
@@ -371,7 +371,7 @@ export default function UnreadBadgeManager() {
         let vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
         if (!vapidKey) {
           try {
-            const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+            const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001";
             const response = await fetch(`${apiBase}/api/users/vapid-public-key`);
             const data = await response.json();
             vapidKey = data.publicKey;
@@ -403,7 +403,7 @@ export default function UnreadBadgeManager() {
         }
 
         // Send the subscription to backend
-        const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+        const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001";
         await apiFetch(`${apiBase}/api/users/subscribe`, {
           method: "POST",
           body: JSON.stringify({ subscription }),

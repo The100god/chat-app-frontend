@@ -53,7 +53,7 @@ export default function LeftSection() {
     try {
       const token = localStorage.getItem("chatAppToken");
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/friends/get-friends/${userId}`,
+        `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/friends/get-friends/${userId}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -148,7 +148,7 @@ export default function LeftSection() {
   //     console.log("token", token);
   //     if (!token) return;
 
-  //     fetch(`http://localhost:5000/api/users/me`, {
+  //     fetch(`http://localhost:5001/api/users/me`, {
   //       method: "GET",
   //       headers: {
   //         Authorization: `Bearer ${token}`,
