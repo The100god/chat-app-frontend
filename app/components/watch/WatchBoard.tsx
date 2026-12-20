@@ -73,7 +73,7 @@ function getMediaUrl(url: string | null): string | null {
       const hostname = window.location.hostname || "localhost";
       return `http://${hostname}:5000${url}`;
     }
-    return `http://localhost:5000${url}`;
+    return `http://localhost:5001${url}`;
   }
   return url;
 }
@@ -336,7 +336,7 @@ export const WatchBoard: React.FC<WatchBoardProps> = ({
       setIsUploading(true);
       setSyncNotice("Uploading Video to Cloud...");
       try {
-        const apiUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "");
+        const apiUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001").replace(/\/+$/, "");
         const res = await fetch(`${apiUrl}/api/upload-url`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -383,7 +383,7 @@ export const WatchBoard: React.FC<WatchBoardProps> = ({
       formData.append("file", file);
       formData.append("roomId", room.roomId);
 
-      const apiUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "");
+      const apiUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001").replace(/\/+$/, "");
       const res = await fetch(`${apiUrl}/api/upload`, {
         method: "POST",
         body: formData,

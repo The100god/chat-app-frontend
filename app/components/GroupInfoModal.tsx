@@ -47,7 +47,7 @@ const GroupInfoModal: React.FC<GroupInfoModalProps> = ({ isOpen, onClose }) => {
   const isAdmin = selectedGroup.admins.some((admin) => admin._id === userId) || superAdminId === userId;
   const isSuperAdmin = superAdminId === userId;
 
-  const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001";
 
   // Handle image upload and base64 conversion
   const handleProfilePicChange = (e: React.ChangeEvent<HTMLInputElement>) => {

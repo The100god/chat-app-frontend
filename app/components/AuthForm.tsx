@@ -108,7 +108,7 @@ const AuthForm: React.FC<AuthFormProps> = ({ type }) => {
     else setUsernameStatus({ checking: true });
 
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+      const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001";
       const res = await axios.get(`${baseUrl}/api/auth/check-username?username=${encodeURIComponent(clean)}`);
       if (res.data?.available) {
         if (isGoogle) {
@@ -189,8 +189,8 @@ const AuthForm: React.FC<AuthFormProps> = ({ type }) => {
     try {
       const url =
         type === "login"
-          ? `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/auth/login`
-          : `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/auth/signup`;
+          ? `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/auth/login`
+          : `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/auth/signup`;
 
       const payload = type === "signup"
         ? {
@@ -262,7 +262,7 @@ const AuthForm: React.FC<AuthFormProps> = ({ type }) => {
     setMessage(null);
 
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/auth/google-login`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/auth/google-login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: credentialResponse.credential }),
@@ -319,7 +319,7 @@ const AuthForm: React.FC<AuthFormProps> = ({ type }) => {
 
     setGoogleSubmitting(true);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/auth/google-login`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/auth/google-login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

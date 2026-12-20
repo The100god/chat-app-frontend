@@ -106,6 +106,19 @@ export const GAMES_REGISTRY: TogetherGameDefinition[] = [
     status: "active",
     category: "arcade",
   },
+  {
+    id: "match_draw",
+    title: "Match & Draw",
+    subtitle: "Real-Time Card Duel",
+    description: "Play a card matching the active rank or suit, or draw from the deck!",
+    icon: "🃏",
+    iconPath: "/game-icons/match_draw.svg",
+    badgeColor: "from-emerald-500 to-teal-600",
+    minPlayers: 2,
+    maxPlayers: 2,
+    status: "active",
+    category: "arcade",
+  },
 ];
 
 export function getGameDefinition(id: string): TogetherGameDefinition | undefined {

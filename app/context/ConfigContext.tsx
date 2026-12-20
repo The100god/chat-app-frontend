@@ -2,6 +2,8 @@
 
 import React, { createContext, useContext, useEffect, useState, useMemo } from "react";
 import { getSocket } from "../hooks/useSocket";
+import { getApiUrl } from "../utils/apiUrl";
+import { getClientTelemetryHeaders } from "../utils/clientTelemetry";
 
 export interface FeatureFlag {
   name: string;
@@ -174,26 +176,25 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [config, setConfig] = useState<PublicSystemConfig | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const getBackendUrl = () => {
-    if (typeof window !== "undefined") {
-      const host = window.location.hostname;
-      if (host === "localhost" || host === "127.0.0.1") {
-        return process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001";
-      }
-      return process.env.NEXT_PUBLIC_API_URL || `http://${host}:5001`;
-    }
-    return process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001";
-  };
-
   const fetchPublicConfig = async () => {
     try {
-      const backendUrl = getBackendUrl();
-      const res = await fetch(`${backendUrl}/api/config/public`, { cache: "no-store" });
+      const backendUrl = getApiUrl();
+      const res = await fetch(`${backendUrl}/api/config/public`, {
+        cache: "no-store",
+        headers: getClientTelemetryHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.config) {
           setConfig(data.config);
           applyDynamicThemes(data.config.themes);
+          if (
+            typeof window !== "undefined" &&
+            !localStorage.getItem("chatTheme") &&
+            data.config.themes?.activeDefault
+          ) {
+            document.documentElement.setAttribute("data-theme", data.config.themes.activeDefault);
+          }
         }
       }
     } catch (err) {
@@ -206,50 +207,63 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     fetchPublicConfig();
 
-    // Listen for realtime Socket.io config broadcasts from Admin Hub
+    let attachedSocket: ReturnType<typeof getSocket> = null;
+
+    const onAdminConfigUpdated = (payload: { category: string; data: any }) => {
+      setConfig((prev) => {
+        const base = (prev || {}) as PublicSystemConfig;
+        const updated = { ...base, [payload.category]: payload.data };
+        if (payload.category === "themes") {
+          applyDynamicThemes(payload.data);
+        }
+        return updated;
+      });
+    };
+    const onFeaturesUpdated = (featuresData: any) => {
+      setConfig((prev) => ({ ...(prev || {}), features: featuresData } as PublicSystemConfig));
+    };
+    const onThemeUpdated = (themeData: any) => {
+      setConfig((prev) => ({ ...(prev || {}), themes: themeData } as PublicSystemConfig));
+      applyDynamicThemes(themeData);
+    };
+    const onAnimatedBgUpdated = (bgData: any) => {
+      setConfig((prev) => ({ ...(prev || {}), animated_bg: bgData } as PublicSystemConfig));
+    };
+    const onTogetherGamesUpdated = (gamesData: any) => {
+      setConfig((prev) => ({ ...(prev || {}), together_games: gamesData } as PublicSystemConfig));
+    };
+    const onCoupleActivitiesUpdated = (activitiesData: any) => {
+      setConfig((prev) => ({ ...(prev || {}), couple_activities: activitiesData } as PublicSystemConfig));
+    };
+
+    const detach = (sock: ReturnType<typeof getSocket>) => {
+      if (!sock) return;
+      sock.off("admin:config_updated", onAdminConfigUpdated);
+      sock.off("features:updated", onFeaturesUpdated);
+      sock.off("theme:updated", onThemeUpdated);
+      sock.off("animated_bg:updated", onAnimatedBgUpdated);
+      sock.off("together_games:updated", onTogetherGamesUpdated);
+      sock.off("couple_activities:updated", onCoupleActivitiesUpdated);
+    };
+
     const checkSocketInterval = setInterval(() => {
       const socket = getSocket();
-      if (socket) {
-        clearInterval(checkSocketInterval);
-
-        socket.on("admin:config_updated", (payload: { category: string; data: any }) => {
-          setConfig((prev) => {
-            if (!prev) return prev;
-            const updated = {
-              ...prev,
-              [payload.category]: payload.data,
-            };
-            if (payload.category === "themes") {
-              applyDynamicThemes(payload.data);
-            }
-            return updated;
-          });
-        });
-
-        socket.on("features:updated", (featuresData: any) => {
-          setConfig((prev) => (prev ? { ...prev, features: featuresData } : prev));
-        });
-
-        socket.on("theme:updated", (themeData: any) => {
-          setConfig((prev) => (prev ? { ...prev, themes: themeData } : prev));
-          applyDynamicThemes(themeData);
-        });
-
-        socket.on("animated_bg:updated", (bgData: any) => {
-          setConfig((prev) => (prev ? { ...prev, animated_bg: bgData } : prev));
-        });
-
-        socket.on("together_games:updated", (gamesData: any) => {
-          setConfig((prev) => (prev ? { ...prev, together_games: gamesData } : prev));
-        });
-
-        socket.on("couple_activities:updated", (activitiesData: any) => {
-          setConfig((prev) => (prev ? { ...prev, couple_activities: activitiesData } : prev));
-        });
+      if (socket && socket !== attachedSocket) {
+        detach(attachedSocket);
+        attachedSocket = socket;
+        socket.on("admin:config_updated", onAdminConfigUpdated);
+        socket.on("features:updated", onFeaturesUpdated);
+        socket.on("theme:updated", onThemeUpdated);
+        socket.on("animated_bg:updated", onAnimatedBgUpdated);
+        socket.on("together_games:updated", onTogetherGamesUpdated);
+        socket.on("couple_activities:updated", onCoupleActivitiesUpdated);
       }
     }, 1500);
 
-    return () => clearInterval(checkSocketInterval);
+    return () => {
+      clearInterval(checkSocketInterval);
+      detach(attachedSocket);
+    };
   }, []);
 
   const isFeatureEnabled = (key: string): boolean => {
@@ -294,16 +308,27 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   return (
     <ConfigContext.Provider value={value}>
-      {/* Global Maintenance Banner if Admin activated Maintenance Mode */}
-      {maintenance.enabled && (
-        <div className="fixed top-0 left-0 right-0 z-[99999] bg-gradient-to-r from-amber-600 to-rose-600 text-white text-xs font-semibold px-4 py-2.5 flex items-center justify-between shadow-lg">
-          <div className="flex items-center gap-2 max-w-4xl mx-auto text-center justify-center">
-            <span className="w-2 h-2 rounded-full bg-white animate-ping" />
-            <span>⚠️ {maintenance.message}</span>
+      {/* Full-screen blocking Maintenance overlay if Admin activated Maintenance Mode */}
+      {maintenance.enabled ? (
+        <div className="fixed inset-0 z-[99999] bg-slate-950 text-white flex flex-col items-center justify-center p-6 text-center">
+          <div className="max-w-md w-full rounded-2xl border border-amber-500/30 bg-slate-900/90 p-8 shadow-2xl space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-full bg-amber-500/20 flex items-center justify-center text-2xl">
+              🛠️
+            </div>
+            <h1 className="text-xl font-bold">Under Maintenance</h1>
+            <p className="text-sm text-slate-300">{maintenance.message}</p>
+            <button
+              type="button"
+              onClick={() => fetchPublicConfig()}
+              className="mt-2 px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors"
+            >
+              Retry Connection
+            </button>
           </div>
         </div>
+      ) : (
+        children
       )}
-      {children}
     </ConfigContext.Provider>
   );
 };

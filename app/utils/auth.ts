@@ -1,12 +1,15 @@
+import { getApiUrl } from "./apiUrl";
+import { getClientTelemetryHeaders } from "./clientTelemetry";
+
 export async function refreshAccessToken(): Promise<string | null> {
   try {
-    const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/api/auth/refresh-token`,
-      {
-        method: "POST",
-        credentials: "include", // 🔴 required (cookie)
-      }
-    );
+    const res = await fetch(`${getApiUrl()}/api/auth/refresh-token`, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        ...getClientTelemetryHeaders(),
+      },
+    });
 
     if (!res.ok) return null;
 

@@ -270,9 +270,11 @@ export function useTogetherRoom() {
   const closeRoom = useCallback(() => {
     const socket = getActiveSocket();
     if (!socket || !room) return;
-    socket.emit("together:close", { roomId: room.roomId });
+    const closingId = room.roomId;
+    socket.emit("together:close", { roomId: closingId });
     setRoom(null);
-  }, [room, getActiveSocket, setRoom]);
+    setInvites((prev) => prev.filter((i) => i.roomId !== closingId));
+  }, [room, getActiveSocket, setRoom, setInvites]);
 
   const updateState = useCallback(
     (patch: Record<string, unknown>) => {

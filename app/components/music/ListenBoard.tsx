@@ -63,7 +63,7 @@ function getMediaUrl(url: string | undefined): string | undefined {
     return url;
   }
   if (url.startsWith("/uploads")) {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001";
     return `${apiUrl}${url}`;
   }
   return url;
@@ -280,7 +280,7 @@ export const ListenBoard: React.FC<ListenBoardProps> = ({
     const artist = customArtist.trim() || "Web Audio";
 
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001";
       const res = await fetch(`${apiUrl}/api/upload-url`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -333,7 +333,7 @@ export const ListenBoard: React.FC<ListenBoardProps> = ({
       formData.append("file", file);
       formData.append("roomId", room.roomId);
 
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001";
       const res = await fetch(`${apiUrl}/api/upload`, {
         method: "POST",
         body: formData,

@@ -50,7 +50,7 @@ const FriendsList: React.FC<FriendsListProps> = ({ loading }) => {
     setShowLeft(false);
 
     if (userId) {
-      fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/message/mark-read`, {
+      fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/message/mark-read`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",

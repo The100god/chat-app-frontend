@@ -32,6 +32,9 @@ import { MemoryMatchBoard } from "./games/MemoryMatchBoard";
 import { DrawingBoard } from "./games/DrawingBoard";
 import { QuizBoard } from "./games/QuizBoard";
 import { CatchMyPartnerBoard } from "./games/CatchMyPartnerBoard";
+import { MatchDrawBoard } from "./games/MatchDrawBoard";
+import { GAME_RULES } from "./games/gameRules";
+import { BookOpen, Pause } from "lucide-react";
 import { ActivityBoard } from "./activities/ActivityBoard";
 import { WatchBoard } from "./watch/WatchBoard";
 import { ListenBoard } from "./music/ListenBoard";
@@ -63,6 +66,52 @@ export const TogetherRoomShell: React.FC = () => {
   const [copied, setCopied] = useState(false);
   const [showConfirm, setShowConfirm] = useState<"leave" | "close" | null>(null);
   const [isChangingGame, setIsChangingGame] = useState(false);
+  const [showRulesModal, setShowRulesModal] = useState(false);
+  const switchingGameBy = (room?.state as any)?.switchingGameBy as string | null | undefined;
+  const isPartnerSwitching = Boolean(
+    (room?.state as any)?.isSwitchingGame &&
+      switchingGameBy &&
+      userId &&
+      String(switchingGameBy) !== String(userId)
+  );
+  const updateChangingGame = (next: boolean) => {
+    setIsChangingGame(next);
+    if (room) {
+      emit("together:switchingGame", { roomId: room.roomId, isSwitching: next });
+    }
+  };
+  useEffect(() => {
+    if (!room?.state || !(room.state as any).isSwitchingGame) {
+      setIsChangingGame(false);
+    }
+  }, [room?.gameId]);
+  const activeRule = room?.gameId ? GAME_RULES[room.gameId] : null;
+  const isRoomPaused = Boolean((room?.state as any)?.isPaused);
+  const pausedBy = (room?.state as any)?.pausedBy as string | null | undefined;
+  const isPausedByMe = Boolean(pausedBy && userId && String(pausedBy) === String(userId));
+  const activeSubState =
+    room?.gameId === "tictactoe" ? (room?.state as any)?.ticTacToe :
+    room?.gameId === "connect4" ? (room?.state as any)?.connect4 :
+    room?.gameId === "memory" ? (room?.state as any)?.memoryMatch :
+    room?.gameId === "rps" ? (room?.state as any)?.rps :
+    room?.gameId === "catchpartner" ? (room?.state as any)?.catchPartner :
+    room?.gameId === "quiz" ? (room?.state as any)?.quiz :
+    room?.gameId === "match_draw" ? (room?.state as any)?.matchDraw :
+    null;
+  const isGameStarted = Boolean(activeSubState && activeSubState.status && activeSubState.status !== "waiting" && activeSubState.status !== "setup");
+
+  const openRules = () => {
+    setShowRulesModal(true);
+    if (isGameStarted && room) {
+      emit("together:pause", { roomId: room.roomId, reason: "Viewing Rules" });
+    }
+  };
+  const closeRules = () => {
+    setShowRulesModal(false);
+    if (isRoomPaused && isPausedByMe && room) {
+      emit("together:resume", { roomId: room.roomId });
+    }
+  };
   const topShellRef = useRef<HTMLDivElement | null>(null);
 
   const partnerId = room?.participants?.find((id) => id !== userId);
@@ -217,10 +266,22 @@ export const TogetherRoomShell: React.FC = () => {
             </button>
           )}
 
+          {/* Rules Icon Button (always available for active game; pauses game & timer while open) */}
+          {room.type === "game" && activeRule && (
+            <button
+              onClick={openRules}
+              className="flex items-center gap-1 bg-white/20 hover:bg-white/30 rounded-lg px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer"
+              title="How to Play & Win (pauses timer)"
+            >
+              <BookOpen size={13} />
+              <span className="hidden sm:inline">Rules</span>
+            </button>
+          )}
+
           {/* Switch Game Button */}
           {room.type === "game" && (
             <button
-              onClick={() => setIsChangingGame(!isChangingGame)}
+              onClick={() => updateChangingGame(!isChangingGame)}
               className="flex items-center gap-1.5 bg-white/20 hover:bg-white/30 rounded-lg px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer"
               title={isChangingGame ? "Resume Current Game" : "Switch Game"}
             >
@@ -280,6 +341,90 @@ export const TogetherRoomShell: React.FC = () => {
           {/* Game Content Block */}
           {room.type === "game" && (
             <div className="w-full bg-[var(--card)] rounded-2xl border border-[var(--accent)]/30 p-3 sm:p-4 shadow-xl backdrop-blur-md">
+              {/* Paused banner synced for both players */}
+              {isRoomPaused && !showRulesModal && (
+                <div className="mb-3 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-semibold">
+                  {isPausedByMe ? (
+                    <>
+                      <span className="flex items-center gap-1.5">
+                        <Pause size={14} /> Game Paused — Timer stopped while viewing rules
+                      </span>
+                      <button
+                        onClick={() => emit("together:resume", { roomId: room.roomId })}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold text-[11px] cursor-pointer"
+                      >
+                        Resume
+                      </button>
+                    </>
+                  ) : (
+                    <span className="flex items-center gap-1.5">
+                      <Pause size={14} /> Partner{" "}
+                      <span className="font-bold text-amber-200">
+                        {pausedBy ? getParticipantName(pausedBy) : "Partner"}
+                      </span>{" "}
+                      is reading rules...
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Pre-game Simple How to Play & Win card (shown before game starts for all games) */}
+              {activeRule && !isGameStarted && !isChangingGame && (
+                <div className="mb-3 p-3.5 rounded-xl bg-[var(--muted)]/60 border border-[var(--border)] text-xs space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-black text-[var(--foreground)]">
+                    <BookOpen size={14} className="text-[var(--accent)]" />
+                    <span>How to Play {activeRule.title}</span>
+                  </div>
+                  <ul className="list-disc list-inside space-y-0.5 text-[11px] text-[var(--foreground)]/80">
+                    {activeRule.howToPlay.map((step, i) => (
+                      <li key={i}>{step}</li>
+                    ))}
+                  </ul>
+                  <p className="text-[11px] text-emerald-400 font-semibold pt-0.5">
+                    🏆 How to Win: <span className="font-normal text-[var(--foreground)]/85">{activeRule.howToWin}</span>
+                  </p>
+                </div>
+              )}
+
+              {/* Rules Modal (pauses game & timer while open) */}
+              {showRulesModal && activeRule && (
+                <div className="fixed inset-0 z-[999] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+                  <div className="bg-[var(--card)] border border-[var(--accent)]/40 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-black text-[var(--foreground)] flex items-center gap-2">
+                        <BookOpen size={16} className="text-[var(--accent)]" />
+                        {activeRule.title} — Rules
+                      </h3>
+                      <button
+                        onClick={closeRules}
+                        className="p-1 rounded-lg hover:bg-[var(--muted)] cursor-pointer"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                    {isRoomPaused && (
+                      <p className="text-[11px] font-semibold text-amber-400 flex items-center gap-1">
+                        <Pause size={12} /> Game & timer are paused while you read.
+                      </p>
+                    )}
+                    <ul className="list-disc list-inside space-y-1 text-xs text-[var(--foreground)]/85">
+                      {activeRule.howToPlay.map((step, i) => (
+                        <li key={i}>{step}</li>
+                      ))}
+                    </ul>
+                    <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 font-semibold">
+                      🏆 How to Win: <span className="font-normal text-[var(--foreground)]/90">{activeRule.howToWin}</span>
+                    </div>
+                    <button
+                      onClick={closeRules}
+                      className="w-full py-2 rounded-xl bg-[var(--accent)] text-white text-xs font-black cursor-pointer"
+                    >
+                      Got It — Resume Game
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {!room.gameId || isChangingGame ? (
                 <div className="flex flex-col gap-3">
                   <div className="flex items-center justify-between border-b border-[var(--border)] pb-2">
@@ -291,7 +436,7 @@ export const TogetherRoomShell: React.FC = () => {
                     </div>
                     {room.gameId && (
                       <button
-                        onClick={() => setIsChangingGame(false)}
+                        onClick={() => updateChangingGame(false)}
                         className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-[var(--muted)] hover:bg-[var(--accent)] hover:text-white transition cursor-pointer flex items-center gap-1"
                         title="Cancel & Resume Current Game"
                       >
@@ -310,21 +455,21 @@ export const TogetherRoomShell: React.FC = () => {
                     onSelectGame={(newGameId) => {
                       if (!newGameId) return;
                       switchGame(newGameId);
-                      setIsChangingGame(false);
+                      updateChangingGame(false);
                     }}
                   />
                 </div>
               ) : (
                 <>
                   {room.gameId === "tictactoe" && (
-                    <TicTacToeBoard room={room} onLeave={() => setIsChangingGame(true)} />
+                    <TicTacToeBoard room={room} onLeave={() => updateChangingGame(true)} />
                   )}
                   {room.gameId === "rps" && (
                     <RockPaperScissorsBoard
                       room={room}
                       currentUserId={userId || ""}
                       onEmit={emit}
-                      onLeaveRoom={() => setIsChangingGame(true)}
+                      onLeaveRoom={() => updateChangingGame(true)}
                     />
                   )}
                   {room.gameId === "connect4" && (
@@ -332,7 +477,7 @@ export const TogetherRoomShell: React.FC = () => {
                       room={room}
                       currentUserId={userId || ""}
                       onEmit={emit}
-                      onLeaveRoom={() => setIsChangingGame(true)}
+                      onLeaveRoom={() => updateChangingGame(true)}
                     />
                   )}
                   {room.gameId === "memory" && (
@@ -340,7 +485,7 @@ export const TogetherRoomShell: React.FC = () => {
                       room={room}
                       currentUserId={userId || ""}
                       onEmit={emit}
-                      onLeaveRoom={() => setIsChangingGame(true)}
+                      onLeaveRoom={() => updateChangingGame(true)}
                     />
                   )}
                   {room.gameId === "drawing" && (
@@ -348,7 +493,7 @@ export const TogetherRoomShell: React.FC = () => {
                       room={room}
                       currentUserId={userId || ""}
                       onEmit={emit}
-                      onLeaveRoom={() => setIsChangingGame(true)}
+                      onLeaveRoom={() => updateChangingGame(true)}
                     />
                   )}
                   {room.gameId === "quiz" && (
@@ -356,7 +501,7 @@ export const TogetherRoomShell: React.FC = () => {
                       room={room}
                       currentUserId={userId || ""}
                       onEmit={emit}
-                      onLeaveRoom={() => setIsChangingGame(true)}
+                      onLeaveRoom={() => updateChangingGame(true)}
                     />
                   )}
                   {room.gameId === "catchpartner" && (
@@ -364,7 +509,15 @@ export const TogetherRoomShell: React.FC = () => {
                       room={room}
                       currentUserId={userId || ""}
                       onEmit={emit}
-                      onLeaveRoom={() => setIsChangingGame(true)}
+                      onLeaveRoom={() => updateChangingGame(true)}
+                    />
+                  )}
+                  {room.gameId === "match_draw" && (
+                    <MatchDrawBoard
+                      room={room}
+                      currentUserId={userId || ""}
+                      onEmit={emit}
+                      onLeaveRoom={() => updateChangingGame(true)}
                     />
                   )}
                 </>
@@ -528,6 +681,29 @@ export const TogetherRoomShell: React.FC = () => {
         currentUserId={userId || ""}
         onClose={dismissResultModal}
       />
+
+      {/* Minimal modal shown to the second user while partner is switching games */}
+      <AnimatePresence>
+        {isPartnerSwitching && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[10000] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.94, opacity: 0 }}
+              className="bg-[var(--card)] border border-[var(--border)] rounded-2xl px-8 py-6 shadow-2xl"
+            >
+              <p className="text-sm font-bold text-[var(--foreground)] text-center">
+                Switching game...
+              </p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 };

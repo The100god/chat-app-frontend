@@ -21,6 +21,7 @@ import {
 import Image from "next/image";
 import { useAtom } from "jotai";
 import { useAuth } from "../../context/AuthContext";
+import { useSystemConfig } from "../../context/ConfigContext";
 import ChangePasswordForm from "../../components/ChangePasswordForm";
 import { isMobilePWA, hashPin } from "../../components/AppLockWrapper";
 import { showToast } from "../../components/Toast";
@@ -47,6 +48,10 @@ export default function SettingsPage() {
   const [updateMessage, setUpdateMessage] = useState("");
   const [updateAvailable, setUpdateAvailable] = useAtom(updateAvailableAtom);
   const [animatedBgEnabled, setAnimatedBgEnabled] = useAtom(animatedBgEnabledAtom);
+  const { config: sysConfig } = useSystemConfig();
+  const bgPolicy = sysConfig?.animated_bg;
+  const maxBgLen = typeof bgPolicy?.maxCustomTextLength === "number" ? bgPolicy.maxCustomTextLength : 60;
+  const allowBgCustomColor = bgPolicy?.allowCustomColor !== false;
   const [animatedBgText, setAnimatedBgText] = useAtom(animatedBgTextAtom);
   const [animatedBgTextColor, setAnimatedBgTextColor] = useAtom(animatedBgTextColorAtom);
   const [bgDraftText, setBgDraftText] = useState("");
@@ -116,11 +121,24 @@ export default function SettingsPage() {
   };
 
   const handleSaveBgText = () => {
-    setAnimatedBgText(bgDraftText);
-    setAnimatedBgTextColor(bgDraftTextColor);
+    const trimmed = bgDraftText.trim();
+    if (trimmed.length > maxBgLen) {
+      showToast(`Custom text must be ${maxBgLen} characters or fewer.`, "error");
+      return;
+    }
+    const prohibited = Array.isArray(bgPolicy?.prohibitedWords) ? bgPolicy.prohibitedWords : [];
+    const lower = trimmed.toLowerCase();
+    const matchedWord = prohibited.find((w: string) => w && lower.includes(String(w).toLowerCase()));
+    if (matchedWord) {
+      showToast(`Custom text contains a prohibited word: "${matchedWord}"`, "error");
+      return;
+    }
+    const finalColor = allowBgCustomColor ? bgDraftTextColor : "";
+    setAnimatedBgText(trimmed);
+    setAnimatedBgTextColor(finalColor);
     if (typeof window !== "undefined") {
-      localStorage.setItem("animatedBgText", bgDraftText);
-      localStorage.setItem("animatedBgTextColor", bgDraftTextColor);
+      localStorage.setItem("animatedBgText", trimmed);
+      localStorage.setItem("animatedBgTextColor", finalColor);
     }
     showToast("Background changes saved successfully!", "success");
   };
@@ -418,7 +436,7 @@ export default function SettingsPage() {
     try {
       const token = localStorage.getItem("chatAppToken");
       const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/users/deleteAccount`,
+        `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"}/api/users/deleteAccount`,
         {
           method: "DELETE",
           headers: {
@@ -658,6 +676,7 @@ export default function SettingsPage() {
                     <input
                       type="text"
                       value={bgDraftText}
+                      maxLength={maxBgLen}
                       onChange={(e) => setBgDraftText(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {

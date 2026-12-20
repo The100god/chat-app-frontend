@@ -60,7 +60,7 @@ const sections: SectionInfo[] = [
     label: "Games",
     icon: <Gamepad2 size={20} />,
     emoji: "🎮",
-    description: "Play fun games together with your partner in real-time.",
+    description: "Play fun games & card duels together with your partner in real-time.",
     color: "#8b5cf6",
     roomType: "game",
   },

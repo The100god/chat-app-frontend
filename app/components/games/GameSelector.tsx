@@ -30,7 +30,8 @@ export const GameSelector: React.FC<GameSelectorProps> = ({
   friends = [],
   onSelectPartner,
 }) => {
-  const { isGameEnabled } = useSystemConfig();
+  const { isGameEnabled, isFeatureEnabled } = useSystemConfig();
+  const pointLocksEnabled = isFeatureEnabled("feature_game_point_locks");
   const [filterCategory, setFilterCategory] = useState<string>("all");
   const [showStatsDashboard, setShowStatsDashboard] = useState<boolean>(false);
   const [partnerSearch, setPartnerSearch] = useState<string>("");
@@ -156,7 +157,7 @@ export const GameSelector: React.FC<GameSelectorProps> = ({
 
             {/* Next Unlock Goal */}
             {(() => {
-              const nextLocked = gamificationState.games.find((g) => !g.isUnlocked);
+              const nextLocked = pointLocksEnabled ? gamificationState.games.find((g) => !g.isUnlocked) : undefined;
               if (!nextLocked) {
                 return (
                   <div className="text-right">
@@ -661,7 +662,7 @@ export const GameSelector: React.FC<GameSelectorProps> = ({
           const stats = getStatsForGame(game.id);
 
           const gameProg = gamificationState?.games.find((p) => p.gameId === game.id);
-          const isUnlocked = gameProg ? gameProg.isUnlocked : true;
+          const isUnlocked = pointLocksEnabled ? (gameProg ? gameProg.isUnlocked : true) : true;
           const currentLvl = gameProg?.currentLevel || 1;
           const pointsNeeded = gameProg?.unlockRequirements?.pointsRequired || 0;
           const pairPoints = gamificationState?.summary?.totalCombinedPoints || 0;
